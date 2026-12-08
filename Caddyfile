@@ -1,0 +1,9 @@
+# SITE_ADDRESS unset: plain HTTP on port 80.
+# SITE_ADDRESS=<domain>: HTTPS with an automatic certificate, HTTP redirects to it.
+{$SITE_ADDRESS::80} {
+	handle_path /static/* {
+		root * /OMWebbook/static
+		file_server
+	}
+	reverse_proxy localhost:5000
+}

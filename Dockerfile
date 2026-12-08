@@ -22,8 +22,7 @@ RUN apt-get update && \
         gnupg wget curl ca-certificates lsb-release \
         software-properties-common \
         python3 python3-venv python3-pip python3-dev \
-        build-essential git nginx supervisor &&\
-    rm /etc/nginx/sites-enabled/default && \
+        build-essential git supervisor &&\
     rm -rf /var/lib/apt/lists/*
 
 # ---------------------------
@@ -56,12 +55,13 @@ RUN useradd -ms /bin/bash omuser && \
     chown -R omuser:omuser /home/omuser
 
 # ---------------------------
-# Nginx configuration
+# Caddy web server: serves /static, proxies to gunicorn and, when
+# SITE_ADDRESS is set, gets and renews the HTTPS certificate.
+# Certificates are kept in /data; mount a volume there.
 # ---------------------------
-COPY flask.conf /etc/nginx/sites-available/flask.conf
-RUN ln -s /etc/nginx/sites-available/flask.conf \
-          /etc/nginx/sites-enabled/flask.conf && \
-    echo "daemon off;" >> /etc/nginx/nginx.conf
+COPY --from=caddy:2 /usr/bin/caddy /usr/bin/caddy
+COPY Caddyfile /etc/caddy/Caddyfile
+RUN mkdir -p /data /config
 
 # ---------------------------
 # Supervisor configuration
@@ -77,7 +77,7 @@ COPY . /OMWebbook
 # ---------------------------
 # Expose port
 # ---------------------------
-#EXPOSE 80
+EXPOSE 80 443
 
 # ---------------------------
 # HEALTHCHECK
