@@ -35,7 +35,7 @@ __license__ = """
  Author : Arunkumar Palanisamy, arunkumar.palanisamy@liu.se
 """
 
-from flask import Flask, jsonify, render_template, request,session,current_app
+from flask import Flask, jsonify, render_template, request,current_app
 import os
 import sys
 import numpy
@@ -47,8 +47,9 @@ import re
 app = Flask(__name__)
 app.secret_key = 'c\x9e\xdf\xf4\xfc\x15\x84A\xc3\xda\x8d\xdf\xbd\x10\x07\x88C\x10L\xff\xc6h&\n'
 
+# One entry per browser page, keyed by the sid from evalnotebook.js. Not kept in
+# the Flask session cookie, because all tabs of a browser share that cookie.
 sessionobj={}
-mat=[]
 
 @app.route('/')
 def index():
@@ -82,54 +83,38 @@ def evalexpression():
         sidcheck=request.form['sid']
         #print(text_content)
         #print(sidcheck)
-        getomcobj=sessionobj[sidcheck]
-        #print(getomcobj.sendExpression("getVersion()"))
-        #sys.stdout.flush()
-        eval(text_content,div_content,getomcobj)
-        data="\n".join(session['msg'])
-        #print(data)
-        del session['msg'][:]
-        return data
+        sess=sessionobj[sidcheck]
+        msg=eval(text_content,div_content,sess)
+        return "\n".join(msg)
     except:
         return "failed"
 
 @app.route('/createsession', methods=['POST'])
 def createsession():
         ## Create a new omc session for the users and allot a seperate working directory for the session ##
-        #print 'creating omc session'
-        session['msg']=[]
-        session['mat']=[]
         sid=request.form['sid']
-        session['tmpdir'] = tempfile.mkdtemp()
-        #print(session['tmpdir'])
-        os.chdir(session['tmpdir'])
-        sess=OMCSessionZMQ()
-        sessionobj[sid]=sess
-        #print(sessionobj)
-        #sys.stdout.flush()
+        tmpdir=tempfile.mkdtemp()
+        omc=OMCSessionZMQ()
+        # os.chdir would change the folder of all gunicorn threads
+        omc.sendExpression('cd("' + tmpdir.replace('\\', '/') + '")')
+        sessionobj[sid]={'omc': omc, 'tmpdir': tmpdir, 'resultfile': ''}
         return "success"
 
 @app.route('/deletesession', methods=['POST'])
 def deletesession():
        ## delete the omc object and process when the user leaves the browser ##
-       #print "Deleting"
-       os.chdir("..")
        sid1=request.form['sid']
-       if (len(sessionobj)!=0):
-           omcobj=sessionobj[sid1]
-           #print omcobj.sendExpression("getClassNames()")
-           omcobj.__del__()
-           #print 'objdeleted'
-           try:
-               shutil.rmtree(session['tmpdir'],True)
-           except Exception as e:
-               print (e)
-       #sys.stdout.flush()
+       sess=sessionobj.pop(sid1, None)
+       if sess is not None:
+           sess['omc'].__del__()
+           shutil.rmtree(sess['tmpdir'],True)
        return "deleted"
 
 
-def eval(var1, var2, omc):
+def eval(var1, var2, sess):
     #run the evaluations in temp directory  ##
+    omc = sess['omc']
+    msg = []
     x1 = var1.split('#')
     y1 = var2.split(',')
     x = list(filter(None, x1))
@@ -151,8 +136,7 @@ def eval(var1, var2, omc):
                     name = s['resultFile']
                     addmsg = s['messages']
                     if name != '':
-                        # session['mat'].append(name)
-                        mat.append(name)
+                        sess['resultfile'] = name
                         tempres = ''.join(['Simulation Success: Temp/', os.path.basename(name)])
                         divcontent = ' '.join(['<div id=' + y[i] + '>','<b>', str(tempres), '</b>', '</div>'])
                     else:
@@ -162,7 +146,7 @@ def eval(var1, var2, omc):
                 except:
                     divcontent = ' '.join(['<div id=' + y[i] + '>','<b>', 'failed()', '</b>', '</div>'])
 
-                session['msg'].append(divcontent)
+                msg.append(divcontent)
             else:
                 try:
                     l = omc.sendExpression(z)
@@ -170,7 +154,7 @@ def eval(var1, var2, omc):
                     # l="failed()"
                     l = omc.sendExpression(z, parsed=False)
                 divcontent = ' '.join(['<div id=' + y[i] + '>', '<b>',str(l).replace('<', '&lt;').replace('>', '&gt;'), '</b>', '</div>'])
-                session['msg'].append(divcontent)
+                msg.append(divcontent)
         elif plotparametriccommand == True:
             p = remove_comments(z1)
             pltpar = p.replace(' ', '').startswith('plotParametric(') and p.replace(' ', '').endswith(')')
@@ -179,10 +163,10 @@ def eval(var1, var2, omc):
                 l = l1[0:-1]
                 plotvar = l[15:].replace('{', '').replace('}', '')
                 divcontent = ' '.join(['<div id=' + y[i] + '>'])
-                session['msg'].append(divcontent)
+                msg.append(divcontent)
                 plotdivid = y[i]
                 # print('plotparm',plotvar)
-                plotgraph(plotvar, plotdivid, omc, 'plotParametric')
+                plotgraph(plotvar, plotdivid, sess, msg, 'plotParametric')
             else:
                 try:
                     l = omc.sendExpression(z)
@@ -190,7 +174,7 @@ def eval(var1, var2, omc):
                     # l="failed()"
                     l = omc.sendExpression(z, parsed=False)
                 divcontent = ' '.join(['<div id=' + y[i] + '>', '<b>',str(l).replace('<', '&lt;').replace('>', '&gt;'), '</b>', '</div>'])
-                session['msg'].append(divcontent)
+                msg.append(divcontent)
         elif plotcommand == True:
             p = remove_comments(z1)
             plt = p.replace(' ', '').startswith('plot(') and p.replace(' ', '').endswith(')')
@@ -199,9 +183,9 @@ def eval(var1, var2, omc):
                 l = l1[0:-1]
                 plotvar = l[5:].replace('{', '').replace('}', '')
                 divcontent = ' '.join(['<div id=' + y[i] + '>'])
-                session['msg'].append(divcontent)
+                msg.append(divcontent)
                 plotdivid = y[i]
-                plotgraph(plotvar, plotdivid, omc, 'plot')
+                plotgraph(plotvar, plotdivid, sess, msg, 'plot')
             else:
                 try:
                     l = omc.sendExpression(z)
@@ -209,7 +193,7 @@ def eval(var1, var2, omc):
                     # l="failed()"
                     l = omc.sendExpression(z, parsed=False)
                 divcontent = ' '.join(['<div id=' + y[i] + '>', '<b>',str(l).replace('<', '&lt;').replace('>', '&gt;'), '</b>', '</div>'])
-                session['msg'].append(divcontent)
+                msg.append(divcontent)
         else:
             try:
                 l = omc.sendExpression(z)
@@ -217,10 +201,8 @@ def eval(var1, var2, omc):
                 # l="failed()"
                 l = omc.sendExpression(z, parsed=False)
             divcontent = ' '.join(['<div id=' + y[i] + '>', '<b>',str(l).replace('<', '&lt;').replace('>', '&gt;'), '</b>','</div>'])
-            session['msg'].append(divcontent)
-   ## delete the process ##
-   ##omc.__del__()
-   #os.chdir("..")
+            msg.append(divcontent)
+    return msg
 
 
 def remove_comments(text):
@@ -273,10 +255,11 @@ def remove_comments(text):
     return "".join(noncomments)
 
 
-def plotgraph(plotvar, divid, omc, command):
+def plotgraph(plotvar, divid, sess, msg, command):
     # Function to handle plotting in browser ##
-    if len(mat) != 0:
-        res = mat[-1]
+    omc = sess['omc']
+    if sess['resultfile'] != '':
+        res = sess['resultfile']
         try:
             if command == 'plotParametric':
                 readResult = omc.sendExpression('readSimulationResult("' + os.path.basename(res) + '",{' + plotvar + '})')
@@ -332,17 +315,17 @@ def plotgraph(plotvar, divid, omc, command):
                 '</script>',
                 ])
             divcontent = '\n'.join([str(data), '</div>'])
-            session['msg'].append(divcontent)
+            msg.append(divcontent)
         except Exception as e:
             error = omc.sendExpression('getErrorString()')
             if not error:
                 divcontent = ''.join(['<b>', str(e), '</b>', '</div>'])
             else:
                 divcontent = ''.join(['<b>', error, '</b>', '</div>'])
-            session['msg'].append(divcontent)
+            msg.append(divcontent)
     else:
         divcontent = ''.join(['<b>', 'No result File Generated', '</b>', '</div>'])
-        session['msg'].append(divcontent)
+        msg.append(divcontent)
 
 
 if __name__ == '__main__':
