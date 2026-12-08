@@ -55,6 +55,11 @@ $(document).ready(function () {
     }
   });
 
+  /* a plot drawn inside a closed answer has size 0; dygraph redraws on resize */
+  $(document).on('shown.bs.collapse', function () {
+    window.dispatchEvent(new Event('resize'));
+  });
+
   /* Translate html textarea into codemirror textarea editor */
   $('textarea').each(function () {
     var textareaid = this.id
