@@ -106,7 +106,9 @@ def deletesession():
        sid1=request.form['sid']
        sess=sessionobj.pop(sid1, None)
        if sess is not None:
-           sess['omc'].__del__()
+           # Stop omc now: after some results OMPython keeps the session
+           # object referenced, so omc would not stop when it is released.
+           sess['omc'].omc_process.__del__()
            shutil.rmtree(sess['tmpdir'],True)
        return "deleted"
 

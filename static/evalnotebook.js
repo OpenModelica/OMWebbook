@@ -31,39 +31,28 @@ $(document).ready(function () {
 
 
   /* create a unique omc session object */
-  //alert("loading")
-  var uuid = guid();
-  //console.log(value);
-  value = uuid
-  //console.log(uuid);
-  var url = '/createsession'
-  $.ajax(
-    {
-      url: url,
-      type: 'POST',
-      data: { sid: uuid },
-      success: function (result) {
-        //console.log('success');
-        //alert(result)
-      }
-    });
-
-  /* delete the omc session */
-  $(window).bind("beforeunload", function () {
-    console.log('unloading');
-    var url = '/deletesession'
+  function createsession() {
+    value = guid();
     $.ajax(
       {
-        url: url,
-        async: false,
+        url: '/createsession',
         type: 'POST',
-        data: { sid: value },
-        success: function (result) {
-          console.log('success');
-          //alert(result)
-        }
+        data: { sid: value }
       });
+  }
+  createsession();
 
+  /* delete the omc session; browsers drop synchronous requests sent while a
+     page unloads, so use sendBeacon */
+  window.addEventListener('pagehide', function () {
+    navigator.sendBeacon('/deletesession', new URLSearchParams({ sid: value }));
+  });
+
+  /* a page restored from the back/forward cache needs a new session */
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+      createsession();
+    }
   });
 
   /* Translate html textarea into codemirror textarea editor */
