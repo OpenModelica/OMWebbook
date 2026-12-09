@@ -44,6 +44,7 @@ import shutil
 from OMPython import OMCSessionZMQ
 import tempfile
 import re
+import subprocess
 app = Flask(__name__)
 app.secret_key = 'c\x9e\xdf\xf4\xfc\x15\x84A\xc3\xda\x8d\xdf\xbd\x10\x07\x88C\x10L\xff\xc6h&\n'
 
@@ -51,9 +52,17 @@ app.secret_key = 'c\x9e\xdf\xf4\xfc\x15\x84A\xc3\xda\x8d\xdf\xbd\x10\x07\x88C\x1
 # the Flask session cookie, because all tabs of a browser share that cookie.
 sessionobj={}
 
+def getomcversion():
+    try:
+        return subprocess.run(['omc', '--version'], capture_output=True, text=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+omcversion=getomcversion()
+
 @app.route('/')
 def index():
-    return render_template('Top.html')
+    return render_template('Top.html', omcversion=omcversion)
 
 @app.route('/DrModelica', methods=['GET','POST'])
 def DrModelica():
@@ -63,7 +72,7 @@ def DrModelica():
         # the redirect can be to the same route or somewhere else
         # return redirect(url_for('index'))
     # show the form, it wasn't submitted
-    return render_template('index.html')
+    return render_template('index.html', omcversion=omcversion)
 
 @app.route('/SMEHV', methods=['GET','POST'])
 def SMEHV():
