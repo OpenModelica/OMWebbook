@@ -73,6 +73,8 @@ COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 # ---------------------------
 WORKDIR /OMWebbook
 COPY . /OMWebbook
+# gunicorn runs as omuser; do not depend on the permissions in the build context
+RUN chmod -R a+rX /OMWebbook
 
 # ---------------------------
 # Expose port
