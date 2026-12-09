@@ -45,12 +45,40 @@ from OMPython import OMCSessionZMQ
 import tempfile
 import re
 import subprocess
+import time
 app = Flask(__name__)
 app.secret_key = 'c\x9e\xdf\xf4\xfc\x15\x84A\xc3\xda\x8d\xdf\xbd\x10\x07\x88C\x10L\xff\xc6h&\n'
 
 # One entry per browser page, keyed by the sid from evalnotebook.js. Not kept in
 # the Flask session cookie, because all tabs of a browser share that cookie.
 sessionobj={}
+
+# A page that is closed without sending /deletesession (browser crash, tab killed
+# on a phone) leaves its omc running; stop sessions not used for this long.
+SESSION_IDLE_TIMEOUT=2*60*60
+
+def newsession(sid):
+    tmpdir=tempfile.mkdtemp()
+    omc=OMCSessionZMQ()
+    # os.chdir would change the folder of all gunicorn threads
+    omc.sendExpression('cd("' + tmpdir.replace('\\', '/') + '")')
+    sess={'omc': omc, 'tmpdir': tmpdir, 'resultfile': '', 'lastused': time.time()}
+    sessionobj[sid]=sess
+    return sess
+
+def stopsession(sid):
+    sess=sessionobj.pop(sid, None)
+    if sess is not None:
+        # Stop omc now: after some results OMPython keeps the session
+        # object referenced, so omc would not stop when it is released.
+        sess['omc'].omc_process.__del__()
+        shutil.rmtree(sess['tmpdir'],True)
+
+def stopidlesessions():
+    now=time.time()
+    for sid, sess in list(sessionobj.items()):
+        if now - sess['lastused'] > SESSION_IDLE_TIMEOUT:
+            stopsession(sid)
 
 def getomcversion():
     try:
@@ -92,8 +120,12 @@ def evalexpression():
         sidcheck=request.form['sid']
         #print(text_content)
         #print(sidcheck)
-        sess=sessionobj[sidcheck]
+        # the session of a page left open past the timeout was stopped; start a new one
+        sess=sessionobj.get(sidcheck) or newsession(sidcheck)
+        sess['lastused']=time.time()
+        stopidlesessions()
         msg=eval(text_content,div_content,sess)
+        sess['lastused']=time.time()
         return "\n".join(msg)
     except:
         return "failed"
@@ -101,24 +133,14 @@ def evalexpression():
 @app.route('/createsession', methods=['POST'])
 def createsession():
         ## Create a new omc session for the users and allot a seperate working directory for the session ##
-        sid=request.form['sid']
-        tmpdir=tempfile.mkdtemp()
-        omc=OMCSessionZMQ()
-        # os.chdir would change the folder of all gunicorn threads
-        omc.sendExpression('cd("' + tmpdir.replace('\\', '/') + '")')
-        sessionobj[sid]={'omc': omc, 'tmpdir': tmpdir, 'resultfile': ''}
+        stopidlesessions()
+        newsession(request.form['sid'])
         return "success"
 
 @app.route('/deletesession', methods=['POST'])
 def deletesession():
        ## delete the omc object and process when the user leaves the browser ##
-       sid1=request.form['sid']
-       sess=sessionobj.pop(sid1, None)
-       if sess is not None:
-           # Stop omc now: after some results OMPython keeps the session
-           # object referenced, so omc would not stop when it is released.
-           sess['omc'].omc_process.__del__()
-           shutil.rmtree(sess['tmpdir'],True)
+       stopsession(request.form['sid'])
        return "deleted"
 
 
