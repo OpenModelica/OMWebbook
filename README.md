@@ -28,3 +28,17 @@ and redirects HTTP to HTTPS. The DNS name must point to the server and ports
 Always use the same `caddy_data` volume. It keeps the certificate when the
 container is replaced; without it, each new container requests a new
 certificate and Let's Encrypt allows only a few per week for one domain.
+
+On some servers, containers on the Docker network cannot connect to the
+internet. The build then stops with "Temporary failure resolving", and Caddy
+cannot get or renew the certificate. This is the case on the server of
+omwebbook.openmodelica.org. Use the network of the host for the build and for
+the container:
+
+>> docker build --network=host -t omwebbook .
+
+>> docker run -d --name omwebbook --restart always --network host -v caddy_data:/data -e SITE_ADDRESS=omwebbook.openmodelica.org omwebbook
+
+The `-p` options are not necessary with `--network host`. Port 5000 (gunicorn)
+is then also open on the host, so block it in the firewall. The server must be
+able to connect to `acme-v02.api.letsencrypt.org` on port 443.
