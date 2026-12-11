@@ -7,14 +7,19 @@ Requirements
 
 To build OMWebbook
 
- 1) clone the project
- 2) cd OMWebbook
- 3) docker build -t omwebbook .
-After building the image omwebbook, we are now ready to run the OMWeb
+```bash
+git clone https://github.com/OpenModelica/OMWebbook.git
+cd OMWebbook
+docker build -t omwebbook .
+```
+
+After building the image omwebbook, we are now ready to run the OMWebbook
 
 To use it, run: 
 
->> docker run -d -p 80:80 omwebbook
+```bash
+docker run -d -p 80:80 omwebbook
+```
 
 This serves OMWebbook over plain HTTP on port 80.
 
@@ -23,7 +28,15 @@ To serve it over HTTPS on a public server, give the domain name in
 and redirects HTTP to HTTPS. The DNS name must point to the server and ports
 80 and 443 must be open:
 
->> docker run -d --name omwebbook --restart always -p 80:80 -p 443:443 -v caddy_data:/data -e SITE_ADDRESS=omwebbook.openmodelica.org omwebbook
+```bash
+docker run -d \
+  --name omwebbook \
+  --restart always \
+  -p 80:80 -p 443:443 \
+  -v caddy_data:/data \
+  -e SITE_ADDRESS=omwebbook.openmodelica.org \
+  omwebbook
+```
 
 Always use the same `caddy_data` volume. It keeps the certificate when the
 container is replaced; without it, each new container requests a new
@@ -35,9 +48,19 @@ cannot get or renew the certificate. This is the case on the server of
 omwebbook.openmodelica.org. Use the network of the host for the build and for
 the container:
 
->> docker build --network=host -t omwebbook .
+```bash
+docker build --network=host -t omwebbook .
+```
 
->> docker run -d --name omwebbook --restart always --network host -v caddy_data:/data -e SITE_ADDRESS=omwebbook.openmodelica.org omwebbook
+```bash
+docker run -d \
+  --name omwebbook \
+  --restart always \
+  --network host \
+  -v caddy_data:/data \
+  -e SITE_ADDRESS=omwebbook.openmodelica.org \
+  omwebbook
+```
 
 The `-p` options are not necessary with `--network host`. Port 5000 (gunicorn)
 is then also open on the host, so block it in the firewall. The server must be
